@@ -9,5 +9,16 @@ indent_style = space
 [*.cs]
 indent_size = 4
 
+# Spacing: this project uses tight `method()`, NOT Terminal.Gui's library style
+# `method ()`. The upstream Terminal.Gui repo uses spaces-before-parens for its own
+# contributors; AGENTS.md notes that rule applies to the library, not to this app.
+# Codified here so copying from upstream samples doesn't drift back.
+csharp_space_between_method_declaration_name_and_open_parenthesis = false
+csharp_space_between_method_call_name_and_opening_parenthesis = false
+csharp_space_between_method_call_empty_parameter_list_parentheses = false
+csharp_space_between_method_declaration_empty_parameter_list_parentheses = false
+csharp_space_before_open_square_brackets = false
+csharp_space_after_keywords_in_control_flow_statements = true
+
 [*.{csproj,props,json,yml,yaml,md}]
 indent_size = 2

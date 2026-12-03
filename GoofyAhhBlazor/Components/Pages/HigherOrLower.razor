@@ -1,0 +1,157 @@
+@page "/higherorlower"
+@rendermode InteractiveServer
+
+<PageTitle>Higher or Lower</PageTitle>
+
+<h1 class="title">Higher or Lower</h1>
+
+@if (!_started)
+{
+    <div class="panel">
+        <div class="field-row">
+            <label for="g">How many guesses?</label>
+            <input id="g" type="number" min="1" max="100" @bind="_guessAllowance" />
+        </div>
+        <div class="field-row">
+            <label for="m">Highest number</label>
+            <input id="m" type="number" min="2" @bind="_highest" />
+        </div>
+        <button class="primary" @onclick="Start">Start</button>
+    </div>
+}
+else
+{
+    <p class="status">@_status</p>
+
+    <div class="log">
+        @foreach (string line in _log)
+        {
+            <div>@line</div>
+        }
+    </div>
+
+    @if (!_over)
+    {
+        <div class="field-row">
+            <input type="number" @bind="_guess" @bind:event="oninput" @onkeydown="OnKey" />
+            <button class="primary" @onclick="Submit">Guess</button>
+        </div>
+    }
+    else
+    {
+        <button class="primary" @onclick="Reset">Play again</button>
+    }
+}
+
+<a class="back" href="/">Back to menu</a>
+
+@code {
+    private readonly List<string> _log = [];
+    private readonly Random _random = new();
+
+    private int _guessAllowance = 5;
+    private int _highest = 100;
+    private int? _guess;
+
+    private int _min;
+    private int _max;
+    private int _answer;
+    private int _remaining;
+    private int _initial;
+
+    private bool _started;
+    private bool _over;
+    private string _status = "";
+
+    private void Start()
+    {
+        _min = 1;
+        _max = Math.Max(2, _highest);
+        _answer = _random.Next(_min, _max + 1);
+        _initial = Math.Clamp(_guessAllowance, 1, 100);
+        _remaining = _initial;
+
+        _log.Clear();
+        _log.Add($"I picked a number between {_min} and {_max}. You have {_remaining} guesses.");
+
+        _guess = null;
+        _started = true;
+        _over = false;
+
+        UpdateStatus();
+    }
+
+    private void Reset()
+    {
+        _started = false;
+        _over = false;
+    }
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            Submit();
+        }
+    }
+
+    private void Submit()
+    {
+        if (_over || _guess is not { } value)
+        {
+            return;
+        }
+
+        if (value < _min || value > _max)
+        {
+            _log.Add($"Enter a number between {_min} and {_max}.");
+
+            return;
+        }
+
+        _guess = null;
+        _remaining--;
+
+        if (value == _answer)
+        {
+            int used = _initial - _remaining;
+            _log.Add($"{value} is correct! You got it on the {used.ToOrdinal()} guess.");
+            Finish();
+
+            return;
+        }
+
+        if (value < _answer)
+        {
+            _log.Add($"{value} — higher.");
+            _min = value;
+        }
+        else
+        {
+            _log.Add($"{value} — lower.");
+            _max = value;
+        }
+
+        if (_remaining <= 0)
+        {
+            _log.Add($"Out of guesses. The answer was {_answer}.");
+            Finish();
+
+            return;
+        }
+
+        UpdateStatus();
+    }
+
+    private void Finish()
+    {
+        _over = true;
+        _status = "Round over";
+    }
+
+    private void UpdateStatus()
+    {
+        string left = _remaining == 1 ? "last guess" : $"{_remaining} guesses left";
+        _status = $"Between {_min} and {_max} — {left}";
+    }
+}

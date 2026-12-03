@@ -1,0 +1,29 @@
+@page "/"
+@rendermode InteractiveServer
+
+<PageTitle>GoofyAhhBlazor</PageTitle>
+
+<h1 class="title">GoofyAhhBlazor</h1>
+<p class="subtitle">Pick a game.</p>
+
+<div class="menu">
+    @foreach (Entry entry in Games)
+    {
+        <a class="menu-item" href="@entry.Href">
+            <span class="menu-name">@entry.Name</span>
+            <span class="menu-desc">@entry.Description</span>
+        </a>
+    }
+</div>
+
+@code {
+    private sealed record Entry(string Name, string Description, string Href);
+
+    private static readonly Entry[] Games =
+    [
+        new("Buckshot Roulette", "Trade shots with the dealer. Live or blank?", "/buckshot"),
+        new("Calculator", "Add, subtract, multiply and divide two numbers.", "/calculator"),
+        new("Math Test", "Answer arithmetic questions against the clock of your patience.", "/mathtest"),
+        new("Higher or Lower", "Guess the number in as few tries as you can.", "/higherorlower")
+    ];
+}

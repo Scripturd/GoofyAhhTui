@@ -7,17 +7,19 @@ dotnet run        # launch (menu File>Quit or the status bar exits)
 dotnet build      # compile only
 ```
 
-Generate with `dotnet new tui --WithTests` to also scaffold a `Tests/` project with **headless**
-example tests (`dotnet test Tests`) — a fast red-green loop you can run without a terminal.
+Terminal.Gui views can be built and exercised **headlessly**, so logic tests need no terminal —
+add a test project alongside this one for a fast red-green loop.
 
 ## Project layout
 | File | Purpose |
 |---|---|
-| `Program.cs` | App entry point + the root `MainWindow` (menu, status bar, content). Add your views to `content`. |
+| `Program.cs` | Entry point — `Program.Main`. Startup only. |
+| `MainWindow.cs` | The root view (menu, status bar, content). **Add your views to `content`.** |
+| `FastApplication.cs` | Creates the app with the input-lag fix installed. Reflects into Terminal.Gui internals; see `AGENTS.md` before upgrading the package. |
+| `CoalescingAnsiOutput.cs` | The fix itself — collapses redundant cursor-move escapes to one per frame. |
 | `AGENTS.md` | **Canonical Terminal.Gui v2 patterns + gotchas for AI agents and humans.** Start here. |
 | `CLAUDE.md` | Thin pointer to `AGENTS.md` for Claude / Claude Code. |
-| `.cursorrules` / `.windsurfrules` / `.aider.md` | Auto-loaded rules for Cursor / Windsurf / Aider — short banner that points at `AGENTS.md`. |
-| `*.csproj` | Targets `net10.0`, references `Terminal.Gui`. |
+| `*.csproj` | Targets `net10.0`, pins `Terminal.Gui` 2.4.17. |
 
 ## Building with an AI agent?
 Terminal.Gui v2 is a complete rewrite — most examples online (and in model training data)

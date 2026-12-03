@@ -12,11 +12,18 @@
     <PackageReference Include="Terminal.Gui" Version="2.4.17" />
   </ItemGroup>
 
-  <!-- The optional test project (the WithTests option) lives under Tests/ in this folder;
-       keep its sources out of the app's own compilation. Harmless when Tests/ isn't generated. -->
+  <!-- The Blazor port is a separate project living in a subfolder; keep its sources out
+       of this project's default glob. -->
   <ItemGroup>
-    <Compile Remove="Tests\**" />
-    <None Remove="Tests\**" />
+    <Compile Remove="GoofyAhhBlazor/**" />
+    <None Remove="GoofyAhhBlazor/**" />
+    <Content Remove="GoofyAhhBlazor/**" />
+    <EmbeddedResource Remove="GoofyAhhBlazor/**" />
+  </ItemGroup>
+
+  <!-- Art files the games read at runtime, resolved via AppContext.BaseDirectory. -->
+  <ItemGroup>
+    <None Update="BuckshotRoulette/*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

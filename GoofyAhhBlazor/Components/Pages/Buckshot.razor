@@ -1,0 +1,317 @@
+@page "/buckshot"
+@rendermode InteractiveServer
+@implements IDisposable
+@inject ArtLibrary Art
+
+<PageTitle>Buckshot Roulette</PageTitle>
+
+<h1 class="title">Buckshot Roulette</h1>
+
+@if (!_started)
+{
+    <div class="panel">
+        <div class="field-row">
+            <label for="hp">Health for you and the dealer</label>
+            <input id="hp" type="number" min="1" max="5" @bind="_startingHealth" />
+        </div>
+        <button class="primary" @onclick="Start">Start</button>
+    </div>
+}
+else
+{
+    <div class="board">
+        <div class="board-main">
+            <p class="status">@_message<span class="dots">@_dots</span></p>
+
+            <div class="log">
+                @foreach (string line in _log)
+                {
+                    <div>@line</div>
+                }
+            </div>
+
+            <div class="actions">
+                @foreach ((string label, Func<Task> action) in _actions)
+                {
+                    <button class="primary" @onclick="action">@label</button>
+                }
+            </div>
+        </div>
+
+        <aside class="stats">
+            <h2>Stats</h2>
+            <dl>
+                <dt>Your health</dt><dd>@_player.Health</dd>
+                <dt>Dealer health</dt><dd>@_dealer.Health</dd>
+                <dt>Live shells</dt><dd>@_shotgun.LiveShellAmount</dd>
+                <dt>Blank shells</dt><dd>@_shotgun.BlankShellAmount</dd>
+            </dl>
+        </aside>
+    </div>
+
+    <pre class="art">@_gunArt</pre>
+}
+
+<a class="back" href="/">Back to menu</a>
+
+@code {
+    private const int Beat = 1500;   // ms a narration beat is held
+
+    private readonly List<string> _log = [];
+    private readonly Random _random = new();
+
+    private List<(string Label, Func<Task> Action)> _actions = [];
+
+    private Player _player = new(0);
+    private Dealer _dealer = new(0);
+    private Shotgun _shotgun = null!;
+
+    private CancellationTokenSource _cts = new();
+
+    private int _startingHealth = 3;
+    private bool _started;
+    private string _message = "";
+    private string _dots = "";
+    private string _gunArt = "";
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+
+    private void Start()
+    {
+        _cts.Cancel();
+        _cts = new CancellationTokenSource();
+
+        int hp = Math.Clamp(_startingHealth, 1, 5);
+
+        _player = new Player(0);
+        _dealer = new Dealer(0);
+        _shotgun = new Shotgun(_random);
+
+        _player.Heal(hp);
+        _dealer.Heal(hp);
+
+        _log.Clear();
+        _started = true;
+        _message = "Press the button when you are ready";
+        _dots = "";
+
+        RefreshArt();
+        SetActions(("Start", Reload));
+    }
+
+    // ---- the flow, one beat at a time --------------------------------------
+
+    /// <summary>
+    ///     Shows the text with an animated ellipsis for one beat, then continues. This is the
+    ///     Blazor equivalent of the TUI's timer-scheduled narration: awaiting yields to the
+    ///     renderer rather than blocking, so the page stays live.
+    /// </summary>
+    private async Task Say(string text)
+    {
+        _message = text;
+        _log.Add(text);
+
+        SetActions();
+
+        const int Frame = 250;
+
+        for (int i = 0; i < Beat / Frame; i++)
+        {
+            _dots = (i % 4) switch { 0 => ".", 1 => "..", 2 => "...", _ => "" };
+
+            StateHasChanged();
+
+            await Task.Delay(Frame, _cts.Token);
+        }
+
+        _dots = "";
+        RefreshArt();
+    }
+
+    private async Task Reload()
+    {
+        _shotgun.Reload();
+
+        string live = _shotgun.LiveShellAmount == 1 ? "A single live" : $"{_shotgun.LiveShellAmount} lives";
+        string blank = _shotgun.BlankShellAmount == 1 ? "a single blank" : $"{_shotgun.BlankShellAmount} blanks";
+
+        await Say("You reload the gun");
+        await Say($"{live} and {blank} enter in an unknown order");
+        await PlayerTurn();
+    }
+
+    private Task PlayerTurn()
+    {
+        if (_shotgun.IsEmpty)
+        {
+            return EmptyGun();
+        }
+
+        _message = "Your turn - pick a target";
+
+        SetActions(
+            ("Shoot yourself", () => PlayerShoots(self: true)),
+            ("Shoot the dealer", () => PlayerShoots(self: false)),
+            ("Saw off", SawOff));
+
+        return Task.CompletedTask;
+    }
+
+    private async Task EmptyGun()
+    {
+        await Say("The gun is empty");
+        await Reload();
+    }
+
+    private async Task SawOff()
+    {
+        _shotgun.SawOff();
+
+        await Say("You saw off the barrel");
+        await PlayerTurn();
+    }
+
+    private async Task PlayerShoots(bool self)
+    {
+        await Say("You pull the trigger");
+
+        ShellType fired = _shotgun.ShootAt(self ? _player : (IHealth) _dealer);
+
+        if (self)
+        {
+            if (fired == ShellType.Live)
+            {
+                await Say("It was live - you shot yourself");
+
+                if (!_player.IsAlive)
+                {
+                    Finish("You've been killed. You lose.");
+
+                    return;
+                }
+
+                await DealerTurn();
+            }
+            else
+            {
+                await Say("It was blank - your turn again");
+                await PlayerTurn();
+            }
+
+            return;
+        }
+
+        if (fired == ShellType.Live)
+        {
+            await Say("It was live - you shot the dealer");
+
+            if (!_dealer.IsAlive)
+            {
+                Finish("The dealer is dead. You won, congratulations!");
+
+                return;
+            }
+        }
+        else
+        {
+            await Say("It was blank - the dealer is unharmed");
+        }
+
+        await DealerTurn();
+    }
+
+    private async Task DealerTurn()
+    {
+        if (_shotgun.IsEmpty)
+        {
+            await EmptyGun();
+
+            return;
+        }
+
+        await Say("Dealer's turn");
+        await Say("The dealer selects his target");
+
+        bool atSelf = _random.Next(0, 2) == 0;
+
+        await Say(atSelf ? "He chooses himself" : "He chooses you");
+        await Say("He pulls the trigger");
+
+        ShellType fired = _shotgun.ShootAt(atSelf ? _dealer : (IHealth) _player);
+
+        if (atSelf)
+        {
+            if (fired == ShellType.Live)
+            {
+                await Say("It was live - he shot himself");
+
+                if (!_dealer.IsAlive)
+                {
+                    Finish("The dealer is dead. You won, congratulations!");
+
+                    return;
+                }
+
+                await PlayerTurn();
+            }
+            else
+            {
+                await Say("It was blank - dealer's turn again");
+                await DealerTurn();
+            }
+
+            return;
+        }
+
+        if (fired == ShellType.Live)
+        {
+            await Say("It was live - he shot you");
+
+            if (!_player.IsAlive)
+            {
+                Finish("You've been killed. You lose.");
+
+                return;
+            }
+        }
+        else
+        {
+            await Say("It was blank - you are unharmed");
+        }
+
+        await PlayerTurn();
+    }
+
+    private void Finish(string message)
+    {
+        _message = message;
+        _log.Add(message);
+        _dots = "";
+
+        SetActions(("Play again", () =>
+        {
+            Start();
+
+            return Task.CompletedTask;
+        }));
+    }
+
+    // ---- helpers -------------------------------------------------------------
+
+    private void SetActions(params (string Label, Func<Task> Action)[] actions) => _actions = [.. actions];
+
+    /// <summary>Rebuilds the gun-and-shells drawing from current state.</summary>
+    private void RefreshArt()
+    {
+        string gun = Art.Get(_shotgun.IsSawedOff ? "Shotgun-sawed-off.txt" : "Shotgun.txt", "[==)--->");
+        string live = ArtLayout.Repeat(Art.Get("Shell-live.txt", "L"), _shotgun.LiveShellAmount);
+        string blanks = ArtLayout.Repeat(Art.Get("Shell-blank.txt", "B"), _shotgun.BlankShellAmount);
+
+        // The gun is 6 rows and a shell is 11, so SideBySide aligns them along the bottom.
+        _gunArt = ArtLayout.SideBySide(2, gun, live, blanks);
+    }
+}

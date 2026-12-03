@@ -1,0 +1,62 @@
+@page "/calculator"
+@rendermode InteractiveServer
+
+<PageTitle>Calculator</PageTitle>
+
+<h1 class="title">Calculator</h1>
+
+<div class="panel">
+    <div class="field-row">
+        <label for="op">Operation</label>
+        <select id="op" @bind="_operation" @bind:after="Recalculate">
+            @foreach (Operation op in Enum.GetValues<Operation>())
+            {
+                <option value="@op">@op</option>
+            }
+        </select>
+    </div>
+
+    <div class="field-row">
+        <label for="a">First</label>
+        <input id="a" @bind="_left" @bind:event="oninput" @bind:after="Recalculate" />
+    </div>
+
+    <div class="field-row">
+        <label for="b">Second</label>
+        <input id="b" @bind="_right" @bind:event="oninput" @bind:after="Recalculate" />
+    </div>
+
+    <p class="result">@_result</p>
+</div>
+
+<a class="back" href="/">Back to menu</a>
+
+@code {
+    private Operation _operation = Operation.Addition;
+    private string _left = "0";
+    private string _right = "0";
+    private string _result = "";
+
+    protected override void OnInitialized() => Recalculate();
+
+    // Recomputes on every keystroke, like the TUI version — no submit step.
+    private void Recalculate()
+    {
+        if (!double.TryParse(_left, out double a) || !double.TryParse(_right, out double b))
+        {
+            _result = "Enter two numbers.";
+
+            return;
+        }
+
+        _result = _operation switch
+        {
+            Operation.Addition => $"{a} + {b} = {a + b}",
+            Operation.Substraction => $"{a} - {b} = {a - b}",
+            Operation.Multiplication => $"{a} * {b} = {a * b}",
+            Operation.Division when b == 0 => "Cannot divide by zero.",
+            Operation.Division => $"{a} / {b} = {a / b}",
+            _ => ""
+        };
+    }
+}

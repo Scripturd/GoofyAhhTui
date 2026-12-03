@@ -1,0 +1,138 @@
+@page "/mathtest"
+@rendermode InteractiveServer
+
+<PageTitle>Math Test</PageTitle>
+
+<h1 class="title">Math Test</h1>
+
+@if (!_started)
+{
+    <div class="panel">
+        <div class="field-row">
+            <label for="n">How many questions?</label>
+            <input id="n" type="number" min="1" max="100" @bind="_questionCount" />
+        </div>
+        <button class="primary" @onclick="Start">Start</button>
+    </div>
+}
+else
+{
+    <p class="status">@_progress</p>
+    <p class="question">@_question</p>
+
+    <div class="log">
+        @foreach (string line in _log)
+        {
+            <div>@line</div>
+        }
+    </div>
+
+    @if (!_over)
+    {
+        <div class="field-row">
+            <input type="number" @bind="_answer" @bind:event="oninput" @onkeydown="OnKey" />
+            <button class="primary" @onclick="Submit">Answer</button>
+        </div>
+    }
+    else
+    {
+        <button class="primary" @onclick="Reset">Play again</button>
+    }
+}
+
+<a class="back" href="/">Back to menu</a>
+
+@code {
+    private readonly List<string> _log = [];
+    private readonly Random _random = new();
+
+    private int _questionCount = 10;
+    private int? _answer;
+
+    private int _total;
+    private int _asked;
+    private int _correct;
+    private int _expected;
+
+    private bool _started;
+    private bool _over;
+    private string _question = "";
+    private string _progress = "";
+
+    private void Start()
+    {
+        _total = Math.Clamp(_questionCount, 1, 100);
+        _asked = 0;
+        _correct = 0;
+        _over = false;
+        _started = true;
+
+        _log.Clear();
+        NextQuestion();
+    }
+
+    private void Reset() => _started = false;
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            Submit();
+        }
+    }
+
+    private void NextQuestion()
+    {
+        if (_asked >= _total)
+        {
+            _over = true;
+            _question = $"You got {_correct} out of {_total} right.";
+            _progress = "Finished";
+
+            return;
+        }
+
+        _asked++;
+        _answer = null;
+
+        int a = _random.Next(1, 13);
+        int b = _random.Next(1, 13);
+        Operation operation = (Operation) _random.Next(0, 4);
+
+        // Keep division exact by building the dividend from the divisor.
+        if (operation == Operation.Division)
+        {
+            a *= b;
+        }
+
+        (_expected, string symbol) = operation switch
+        {
+            Operation.Addition => (a + b, "+"),
+            Operation.Substraction => (a - b, "-"),
+            Operation.Multiplication => (a * b, "*"),
+            _ => (a / b, "/")
+        };
+
+        _question = $"{a} {symbol} {b} = ?";
+        _progress = $"Question {_asked} of {_total} — {_correct} correct";
+    }
+
+    private void Submit()
+    {
+        if (_over || _answer is not { } given)
+        {
+            return;
+        }
+
+        _log.Add(given == _expected
+            ? $"{_question.Replace("?", given.ToString())}  correct"
+            : $"{_question.Replace("?", given.ToString())}  wrong — it was {_expected}");
+
+        if (given == _expected)
+        {
+            _correct++;
+        }
+
+        NextQuestion();
+    }
+}

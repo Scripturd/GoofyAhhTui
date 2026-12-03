@@ -19,12 +19,14 @@ log** — to verify visuals, run under a PTY recorder (`tuirec`) or drive it hea
 
 ## The canonical minimal app (this is the shape — copy it)
 ```csharp
-using Terminal.Gui.App;           // Application, IApplication, MessageBox
-using Terminal.Gui.Configuration; // ConfigurationManager
+using Terminal.Gui.App;           // Application, IApplication
+using Terminal.Gui.Configuration; // TuiConfigurationBuilder
 using Terminal.Gui.ViewBase;      // View, Pos, Dim
-using Terminal.Gui.Views;         // Window, Label, Button, ...
+using Terminal.Gui.Views;         // Window, Label, Button, MessageBox, Dialog, Prompt, ...
 
-ConfigurationManager.Enable (ConfigLocations.All);
+// Loads library defaults → app defaults → user files → env vars → runtime config.
+TuiConfigurationBuilder config = new ();
+config.ApplyToStaticFacades ();
 
 // INSTANCE lifecycle — not static Init/Run/Shutdown:
 Application.Create ().Run<MainWindow> ().Dispose ();
@@ -39,6 +41,43 @@ internal sealed class MainWindow : Window   // bordered root; use `Runnable` for
         Add (b);
     }
 }
+```
+
+## 📐 This project's file conventions
+The snippet above is the *Terminal.Gui* shape, written compactly. **This project spells it out**
+— match the existing files, don't collapse them back:
+
+- **One top-level type per file**, named after the type. `MainWindow` lives in `MainWindow.cs`.
+- **Namespace `GoofyAhhTui`** (file-scoped: `namespace GoofyAhhTui;`) in every `.cs` file.
+- **An explicit entry point** — `Program.Main` in `Program.cs` — not top-level statements.
+  `Program.cs` holds *only* startup; the root view lives in `MainWindow.cs`.
+
+Current layout: `Program.cs` (entry point) · `MainWindow.cs` (root view) ·
+`FastApplication.cs` + `CoalescingAnsiOutput.cs` (the input-lag fix, below).
+
+## ⚠️ This project overrides `Application.Create ()` — do not "fix" it back
+`Program.cs` deliberately calls **`FastApplication.Create ()`**, not `Application.Create ()`:
+
+```csharp
+FastApplication.Create ().Run<MainWindow> ().Dispose ();
+```
+
+`FastApplication` (in `FastApplication.cs`) installs a `CoalescingAnsiOutput` that collapses
+redundant cursor-move escapes into one per frame. Without it the app has visible **input lag**.
+Everything else about the lifecycle is exactly the canonical shape above — only the factory differs.
+
+It gets there by **reflection into Terminal.Gui internals** (`ApplicationImpl`'s
+`IComponentFactory` ctor, `MarkInstanceBasedModelUsed`, `RaiseInstanceCreated`,
+`AnsiOutput.AppScreenGetter`) because there is no public `Application.Create (IComponentFactory)`
+overload — only `Create (ITimeProvider)`. Verified against **Terminal.Gui 2.4.17**, which the
+`.csproj` pins exactly.
+
+**After any Terminal.Gui upgrade**, confirm the fast path still installs — it degrades silently
+otherwise, and the only symptom is the lag returning:
+
+```csharp
+Debug.Assert (FastApplication.IsFastPathActive, $"{FastApplication.FallbackReason}");
+// or, to fail hard at startup:  FastApplication.ThrowOnFallback = true;
 ```
 
 ## v1 → v2 corrections (the table to internalize)
@@ -56,6 +95,7 @@ internal sealed class MainWindow : Window   // bordered root; use `Runnable` for
 | `LayoutStyle.Computed` | removed — layout is always declarative via `Pos`/`Dim` |
 | `new RadioGroup (…)` | `new OptionSelector { … }` |
 | `Colors.ColorSchemes["x"]` | `Schemes.Resolve ("x")` |
+| `ConfigurationManager.Enable (ConfigLocations.All);` | `new TuiConfigurationBuilder ().ApplyToStaticFacades ();` — `ConfigurationManager` is `[Obsolete]` as of 2.4.x (CS0618) and slated for removal; the builder is the Microsoft.Extensions.Configuration replacement with the same source precedence |
 
 ## Layout: `Pos` / `Dim` (don't hardcode coordinates)
 - `X`/`Y`: `Pos.Center ()`, `Pos.Right (otherView)`, `Pos.Percent (25)`, `Pos.AnchorEnd ()`, or an `int`.
